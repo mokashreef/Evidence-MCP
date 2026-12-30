@@ -181,15 +181,29 @@ export function checkBundleQuorum(
   policy: QuorumPolicy = {}
 ): QuorumResult {
   const {
-    minEndorsements = 1,
+    minEndorsements: requestedMinEndorsements = 1,
     requiredRoles = [],
     requireUniqueSigners = true,
     disallowRejections = true,
     requireTrustedRegistry = false,
   } = policy;
 
+  // Fail closed on an invalid minimum (e.g. `--min abc` parses to NaN, and
+  // every comparison against NaN is false, which previously let a bundle
+  // with zero endorsements satisfy quorum; 0/negative did the same).
+  const minEndorsementsValid =
+    Number.isFinite(requestedMinEndorsements) && requestedMinEndorsements >= 1;
+  const minEndorsements = minEndorsementsValid
+    ? Math.ceil(requestedMinEndorsements)
+    : 1;
+
   const endorsements = bundle.endorsements || [];
   const reasons: string[] = [];
+  if (!minEndorsementsValid) {
+    reasons.push(
+      `Invalid quorum policy: minEndorsements must be a finite number >= 1, got ${requestedMinEndorsements}.`
+    );
+  }
 
   let approvedCount = 0;
   let rejectionsCount = 0;
