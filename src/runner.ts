@@ -237,7 +237,9 @@ let maxConcurrency = 4;
 const waitingQueue: Array<() => void> = [];
 
 export function setMaxRunnerConcurrency(n: number): void {
-  maxConcurrency = Math.max(1, n);
+  // NaN (e.g. from an unvalidated parseInt) would make every
+  // `activeProcessCount < maxConcurrency` check false and hang all runs.
+  maxConcurrency = Number.isFinite(n) ? Math.max(1, Math.floor(n)) : 4;
 }
 
 export function getActiveRunnerProcesses(): number {
@@ -272,10 +274,13 @@ export async function executeSandboxedCommand(
   options: RunnerExecutionOptions
 ): Promise<RunnerExecutionResult> {
   const { command, args = [], cwd, workspacePath } = options;
-  const timeoutMs = Math.min(
-    Math.max(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, 500),
-    MAX_TIMEOUT_MS
-  );
+  // NaN would survive Math.max/Math.min and setTimeout(NaN) fires almost
+  // immediately, killing the command as a spurious timeout.
+  const requestedTimeoutMs =
+    options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs)
+      ? options.timeoutMs
+      : DEFAULT_TIMEOUT_MS;
+  const timeoutMs = Math.min(Math.max(requestedTimeoutMs, 500), MAX_TIMEOUT_MS);
 
   // 1. Check for null bytes in command and args
   if (command.includes('\0')) {
