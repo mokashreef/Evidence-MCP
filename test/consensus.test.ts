@@ -157,6 +157,25 @@ describe('Multi-Agent Consensus & Quorum Endorsement Protocol', () => {
       expect(quorum.reasons.length).toBe(0);
     });
 
+    it('fails closed on an invalid minEndorsements instead of passing with zero endorsements', () => {
+      const bundle: EvidenceBundle = {
+        id: generateId('bundle'),
+        task: 'Invalid quorum policy test',
+        workspacePath: tempDir,
+        status: 'in_progress',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        evidence: {},
+        assertions: [],
+      };
+      for (const minEndorsements of [Number.NaN, 0, -3, Number.POSITIVE_INFINITY]) {
+        const quorum = checkBundleQuorum(bundle, { minEndorsements });
+        expect(quorum.satisfied).toBe(false);
+        expect(quorum.approvedCount).toBe(0);
+        expect(quorum.reasons.join(' ')).toContain('Invalid quorum policy');
+      }
+    });
+
     it('fails quorum if an explicit rejection exists', async () => {
       const bundle: EvidenceBundle = {
         id: generateId('bundle'),
