@@ -378,6 +378,23 @@ describe('Sandboxed Command Runner & Execution Security', () => {
       expect(cmdEv.stdout).toContain('cli execution verified');
     });
 
+    it('does not hang or instantly time out on NaN concurrency/timeout', async () => {
+      setMaxRunnerConcurrency(Number.NaN);
+      try {
+        const result = await executeSandboxedCommand({
+          command: 'node',
+          args: ['-e', 'setTimeout(() => { console.log("survived"); }, 50)'],
+          workspacePath: tempWorkspace,
+          timeoutMs: Number.NaN,
+        });
+        expect(result.exitCode).toBe(0);
+        expect(result.timedOut).toBe(false);
+        expect(result.stdout).toContain('survived');
+      } finally {
+        setMaxRunnerConcurrency(4);
+      }
+    });
+
     it('limits concurrent command executions with active process semaphore', async () => {
       setMaxRunnerConcurrency(2);
 
