@@ -2,7 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { assertSafeFilePath, isSensitivePath, validateWorkspacePath } from '../src/security.js';
+import {
+  assertSafeFilePath,
+  isRelativePathOutside,
+  isSensitivePath,
+  validateWorkspacePath,
+  writeWorkspaceOutputFile,
+} from '../src/security.js';
 
 describe('Security & Path Confinement', () => {
   let tempWorkspace: string;
@@ -57,6 +63,31 @@ describe('Security & Path Confinement', () => {
     it('rejects absolute paths outside workspace', () => {
       const outsidePath = path.resolve(tempWorkspace, '..', 'other.txt');
       expect(() => assertSafeFilePath(tempWorkspace, outsidePath)).toThrow(/Path traversal rejected/);
+    });
+
+    it('allows in-workspace names that merely begin with two dots', async () => {
+      // "..notes.md" / "..hidden/..." are ordinary names inside the
+      // workspace, not parent-directory traversal.
+      await fs.promises.writeFile(path.join(tempWorkspace, '..notes.md'), 'notes');
+      await fs.promises.mkdir(path.join(tempWorkspace, '..hidden'), { recursive: true });
+      await fs.promises.writeFile(path.join(tempWorkspace, '..hidden', 'data.txt'), 'data');
+
+      expect(assertSafeFilePath(tempWorkspace, '..notes.md').relativePath).toBe('..notes.md');
+      expect(assertSafeFilePath(tempWorkspace, '..hidden/data.txt').relativePath).toBe(
+        '..hidden/data.txt'
+      );
+
+      const written = await writeWorkspaceOutputFile(tempWorkspace, '..hidden/out.txt', 'out');
+      expect(await fs.promises.readFile(written, 'utf8')).toBe('out');
+    });
+
+    it('classifies only whole ".." segments as escaping', () => {
+      expect(isRelativePathOutside('..')).toBe(true);
+      expect(isRelativePathOutside(`..${path.sep}secret.txt`)).toBe(true);
+      expect(isRelativePathOutside('..notes.md')).toBe(false);
+      expect(isRelativePathOutside(`..hidden${path.sep}data.txt`)).toBe(false);
+      expect(isRelativePathOutside('src/index.ts')).toBe(false);
+      expect(isRelativePathOutside('')).toBe(false);
     });
 
     it('rejects paths containing null bytes', () => {

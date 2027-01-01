@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
-import { validateWorkspacePath } from './security.js';
+import { isRelativePathOutside, validateWorkspacePath } from './security.js';
 
 export const ALLOWED_COMMANDS = new Set<string>([
   'npm',
@@ -307,7 +307,7 @@ export async function executeSandboxedCommand(
     const candidateCwd = path.resolve(resolvedWorkspace, cwd);
     // Ensure candidateCwd is within workspace
     const relative = path.relative(resolvedWorkspace, candidateCwd);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    if (isRelativePathOutside(relative)) {
       throw new Error(`Execution policy violation: Working directory "${cwd}" escapes workspace boundary.`);
     }
     if (!fs.existsSync(candidateCwd)) {

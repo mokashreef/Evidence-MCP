@@ -42,6 +42,20 @@ export function validateWorkspacePath(workspacePath: string): string {
 }
 
 /**
+ * Whether a path.relative() result points outside its base directory.
+ * A plain startsWith('..') also matches in-workspace names that merely
+ * begin with two dots (e.g. "..notes.md" or "..hidden/file.txt"), so only
+ * a whole ".." segment counts as escaping.
+ */
+export function isRelativePathOutside(relativePath: string): boolean {
+  return (
+    relativePath === '..' ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  );
+}
+
+/**
  * Checks whether a given path matches sensitive file or credential patterns.
  */
 export function isSensitivePath(filePath: string): boolean {
@@ -96,7 +110,7 @@ export function assertSafeFilePath(workspacePath: string, inputPath: string): Sa
 
   // 1. Lexical path traversal check: target must be lexically within workspace
   const relativeLexical = path.relative(resolvedWorkspace, resolvedTarget);
-  const isLexicalOutside = relativeLexical.startsWith('..') || path.isAbsolute(relativeLexical);
+  const isLexicalOutside = isRelativePathOutside(relativeLexical);
 
   if (isLexicalOutside) {
     throw new Error(
@@ -145,7 +159,7 @@ export function assertSafeFilePath(workspacePath: string, inputPath: string): Sa
 
   // 5. Verify canonical path stays strictly inside canonical workspace
   const relativeReal = path.relative(realWorkspace, realTarget);
-  const isRealOutside = relativeReal.startsWith('..') || path.isAbsolute(relativeReal);
+  const isRealOutside = isRelativePathOutside(relativeReal);
 
   if (isRealOutside) {
     throw new Error(
@@ -180,7 +194,7 @@ export async function writeWorkspaceOutputFile(
   const resolvedOut = path.resolve(absWorkspace, outputPath);
   const relOut = path.relative(absWorkspace, resolvedOut);
 
-  if (relOut.startsWith('..') || path.isAbsolute(relOut)) {
+  if (isRelativePathOutside(relOut)) {
     throw new Error(`Path traversal rejected: outputPath "${outputPath}" escapes workspace.`);
   }
 
@@ -196,7 +210,7 @@ export async function writeWorkspaceOutputFile(
   const realWs = await fs.promises.realpath(absWorkspace);
   const relRealParent = path.relative(realWs, realParent);
 
-  if (relRealParent.startsWith('..') || path.isAbsolute(relRealParent)) {
+  if (isRelativePathOutside(relRealParent)) {
     throw new Error(`Symlink escape rejected on outputPath "${outputPath}".`);
   }
 
@@ -206,7 +220,7 @@ export async function writeWorkspaceOutputFile(
     if (stat.isSymbolicLink()) {
       const realDest = await fs.promises.realpath(resolvedOut);
       const relDest = path.relative(realWs, realDest);
-      if (relDest.startsWith('..') || path.isAbsolute(relDest)) {
+      if (isRelativePathOutside(relDest)) {
         throw new Error(`Symlink escape rejected on outputPath "${outputPath}".`);
       }
     }
